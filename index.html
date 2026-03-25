@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Doc Merge</title>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 13px;
+  background: #f0f2f5;
+  color: #1e293b;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header ── */
+#hdr {
+  background: #0f172a;
+  color: #fff;
+  padding: 0 20px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+#hdr h1 { font-size: 16px; font-weight: 700; letter-spacing: -.3px; }
+#hdr h1 em { font-style: normal; color: #60a5fa; }
+#legend { display: flex; gap: 16px; margin-left: auto; font-size: 11px; color: #94a3b8; }
+.leg { display: flex; align-items: center; gap: 5px; }
+.sw { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+.sw-l { background: #bfdbfe; }
+.sw-r { background: #ddd6fe; }
+.sw-m { background: #e2e8f0; }
+
+/* ── Toolbar ── */
+#bar {
+  background: #fff;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 7px 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.bar-sep { width: 1px; height: 24px; background: #e2e8f0; flex-shrink: 0; }
+.bar-lbl { font-size: 10px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: .6px; white-space: nowrap; }
+input[type=file] { display: none; }
+.fbtn {
+  padding: 5px 11px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid;
+  transition: background .1s;
+  white-space: nowrap;
+  background: none;
+}
+.fbtn-l { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+.fbtn-l:hover { background: #dbeafe; }
+.fbtn-r { background: #f5f3ff; border-color: #c4b5fd; color: #7c3aed; }
+.fbtn-r:hover { background: #ede9fe; }
+.fname { font-size: 11px; color: #94a3b8; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn {
+  padding: 5px 11px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  transition: background .12s;
+  white-space: nowrap;
+}
+.btn:disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
+.btn-g  { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+.btn-g:hover  { background: #e2e8f0; }
+.btn-gr { background: #10b981; color: #fff; }
+.btn-gr:hover { background: #059669; }
+.btn-o  { background: #f59e0b; color: #fff; }
+.btn-o:hover  { background: #d97706; }
+.btn-rd { background: #ef4444; color: #fff; }
+.btn-rd:hover { background: #dc2626; }
+#statusmsg { margin-left: auto; font-size: 11px; color: #64748b; font-style: italic; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── Columns ── */
+#main { flex: 1; display: flex; overflow: hidden; }
+.col { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+.col + .col { border-left: 1px solid #e2e8f0; }
+.col-hd {
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  border-bottom: 1px solid #e2e8f0;
+  letter-spacing: .1px;
+}
+.col-l .col-hd  { background: #eff6ff; color: #1d4ed8; }
+.col-c .col-hd  { background: #f8fafc; color: #334155; }
+.col-r .col-hd  { background: #f5f3ff; color: #7c3aed; }
+.col-hd-cnt { font-size: 10px; font-weight: 400; opacity: .6; }
+.col-body { flex: 1; overflow-y: auto; padding: 10px; }
+.col-body::-webkit-scrollbar { width: 5px; }
+.col-body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+/* ── Empty state ── */
+.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 180px; text-align: center; color: #94a3b8; gap: 8px; }
+.empty .ico { font-size: 30px; opacity: .4; }
+.empty p { font-size: 12px; line-height: 1.55; }
+
+/* ── Source cards ── */
+.sc {
+  padding: 9px 11px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  margin-bottom: 5px;
+  cursor: pointer;
+  line-height: 1.55;
+  font-size: 12.5px;
+  transition: all .12s;
+  position: relative;
+}
+.sc * { margin: 0; font-size: inherit; }
+.sc.sc-l { background: #eff6ff; border-color: #bfdbfe; color: #1e3a5f; }
+.sc.sc-l:hover { background: #dbeafe; border-color: #60a5fa; transform: translateX(2px); }
+.sc.sc-r { background: #f5f3ff; border-color: #ddd6fe; color: #2e1065; }
+.sc.sc-r:hover { background: #ede9fe; border-color: #a78bfa; transform: translateX(-2px); }
+.sc.used::after {
+  content: '✓';
+  position: absolute;
+  top: 4px;
+  right: 7px;
+  font-size: 10px;
+  opacity: .4;
+  color: #64748b;
+}
+
+/* ── Draft cards ── */
+.dc {
+  border-radius: 6px;
+  border: 1px solid;
+  margin-bottom: 7px;
+  font-size: 12.5px;
+  overflow: hidden;
+}
+.dc.dc-l { background: #eff6ff; border-color: #bfdbfe; }
+.dc.dc-r { background: #f5f3ff; border-color: #ddd6fe; }
+.dc.dc-m { background: #f8fafc; border-color: #e2e8f0; }
+.dc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(0,0,0,.05);
+}
+.badge { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; padding: 2px 6px; border-radius: 3px; }
+.b-l { background: #bfdbfe; color: #1d4ed8; }
+.b-r { background: #ddd6fe; color: #7c3aed; }
+.b-m { background: #e2e8f0; color: #64748b; }
+.dact { display: flex; gap: 3px; }
+.dab {
+  padding: 2px 7px;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  background: rgba(0,0,0,.06);
+  color: #64748b;
+  transition: background .1s;
+  line-height: 1.4;
+}
+.dab:hover { background: rgba(0,0,0,.12); color: #334155; }
+.dab:disabled { opacity: .35; cursor: not-allowed; pointer-events: none; }
+.dab.del:hover { background: #fee2e2; color: #dc2626; }
+.dc-body { padding: 8px 10px; line-height: 1.55; }
+.dc-body * { margin: 0; font-size: inherit; }
+.dc-body h1, .dc-body h2, .dc-body h3, .dc-body h4 { font-weight: 700; }
+.dc-body[contenteditable=true] {
+  outline: none;
+  border: 1px dashed #93c5fd;
+  border-radius: 3px;
+  padding: 6px 8px;
+  background: #fff;
+  cursor: text;
+  min-height: 44px;
+}
+.dc-body[contenteditable=true]:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59,130,246,.12);
+}
+</style>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<div id="hdr">
+  <h1>Doc <em>Merge</em></h1>
+  <div id="legend">
+    <div class="leg"><div class="sw sw-l"></div><span>Original doc</span></div>
+    <div class="leg"><div class="sw sw-r"></div><span>Second doc</span></div>
+    <div class="leg"><div class="sw sw-m"></div><span>Manual</span></div>
+  </div>
+</div>
+
+<!-- ── Toolbar ── -->
+<div id="bar">
+  <span class="bar-lbl">Left doc</span>
+  <button class="fbtn fbtn-l" onclick="document.getElementById('fi-l').click()">Upload .docx</button>
+  <input type="file" id="fi-l" accept=".docx" onchange="handleUpload('left', this)">
+  <span class="fname" id="fn-l">No file loaded</span>
+
+  <div class="bar-sep"></div>
+
+  <button class="btn btn-g" id="btn-undo" onclick="undoDraft()" disabled>↩ Undo</button>
+  <button class="btn btn-g" onclick="addManual()">＋ Manual</button>
+  <button class="btn btn-o" onclick="clearDraft()">Clear Draft</button>
+  <button class="btn btn-gr" id="btn-exp" onclick="exportDocx()" disabled>Export .docx</button>
+  <button class="btn btn-rd" onclick="confirmReset()">Reset Session</button>
+
+  <div class="bar-sep"></div>
+
+  <span class="bar-lbl">Right doc</span>
+  <button class="fbtn fbtn-r" onclick="document.getElementById('fi-r').click()">Upload .docx</button>
+  <input type="file" id="fi-r" accept=".docx" onchange="handleUpload('right', this)">
+  <span class="fname" id="fn-r">No file loaded</span>
+
+  <span id="statusmsg"></span>
+</div>
+
+<!-- ── Main ── -->
+<div id="main">
+  <div class="col col-l">
+    <div class="col-hd">
+      <span>Original Document</span>
+      <span class="col-hd-cnt" id="cnt-l"></span>
+    </div>
+    <div class="col-body" id="cb-l"></div>
+  </div>
+
+  <div class="col col-c">
+    <div class="col-hd">
+      <span>Combined Draft</span>
+      <span class="col-hd-cnt" id="cnt-d"></span>
+    </div>
+    <div class="col-body" id="cb-c"></div>
+  </div>
+
+  <div class="col col-r">
+    <div class="col-hd">
+      <span>Second Document</span>
+      <span class="col-hd-cnt" id="cnt-r"></span>
+    </div>
+    <div class="col-body" id="cb-r"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ════════════════════════════════════
+   STATE
+   ════════════════════════════════════ */
+let leftDoc  = null;  // { name, blocks:[{id, html, text}] }
+let rightDoc = null;
+let draft    = [];    // [{id, html, text, source:'left'|'right'|'manual', srcId}]
+let history  = [];    // snapshots of draft for undo
+
+const STORE_KEY = 'docmerge_v1';
+
+/* ════════════════════════════════════
+   INIT
+   ════════════════════════════════════ */
+(function init() {
+  loadState();
+  renderAll();
+})();
+
+/* ════════════════════════════════════
+   FILE UPLOAD
+   ════════════════════════════════════ */
+async function handleUpload(side, inp) {
+  const file = inp.files[0];
+  if (!file) return;
+  inp.value = ''; // allow re-uploading same file
+
+  status('Reading ' + file.name + '…');
+  try {
+    const buf = await file.arrayBuffer();
+    const result = await mammoth.convertToHtml({ arrayBuffer: buf });
+    const blocks = htmlToBlocks(result.value);
+
+    if (side === 'left')  leftDoc  = { name: file.name, blocks };
+    else                  rightDoc = { name: file.name, blocks };
+
+    renderAll();
+    save();
+
+    if (blocks.length === 0) {
+      status('No readable paragraphs found in "' + file.name + '"');
+    } else {
+      status('Loaded ' + blocks.length + ' blocks from "' + file.name + '"');
+    }
+  } catch (err) {
+    status('Error reading file: ' + err.message);
+    console.error(err);
+  }
+}
+
+function htmlToBlocks(html) {
+  if (!html) return [];
+  const wrap = document.createElement('div');
+  wrap.innerHTML = html;
+  const blocks = [];
+  let n = Date.now();
+  wrap.childNodes.forEach(function(node) {
+    if (node.nodeType !== 1) return; // element nodes only
+    const text = node.textContent.trim();
+    if (text) blocks.push({ id: 'b' + (n++), html: node.outerHTML, text: text });
+  });
+  return blocks;
+}
+
+/* ════════════════════════════════════
+   RENDER
+   ════════════════════════════════════ */
+function renderAll() {
+  renderSrc('left');
+  renderSrc('right');
+  renderDraft();
+  setFilename('left',  leftDoc  ? leftDoc.name  : null);
+  setFilename('right', rightDoc ? rightDoc.name : null);
+  syncControls();
+}
+
+function renderSrc(side) {
+  const doc  = side === 'left' ? leftDoc : rightDoc;
+  const body = qs(side === 'left' ? '#cb-l' : '#cb-r');
+  const cnt  = qs(side === 'left' ? '#cnt-l' : '#cnt-r');
+
+  if (!doc || !doc.blocks.length) {
+    body.innerHTML = emptyMsg('📄', 'Upload a .docx file<br>to load this document');
+    cnt.textContent = '';
+    return;
+  }
+
+  const used = usedSrcIds();
+  const cls  = side === 'left' ? 'sc-l' : 'sc-r';
+  cnt.textContent = doc.blocks.length + ' block' + (doc.blocks.length !== 1 ? 's' : '');
+
+  body.innerHTML = doc.blocks.map(function(b) {
+    var u = used.has(b.id) ? ' used' : '';
+    return '<div class="sc ' + cls + u + '"' +
+           ' onclick="addBlock(\'' + b.id + '\',\'' + side + '\')"' +
+           ' title="Click to add to draft">' +
+           b.html +
+           '</div>';
+  }).join('');
+}
+
+function renderDraft() {
+  const body = qs('#cb-c');
+  const cnt  = qs('#cnt-d');
+
+  if (!draft.length) {
+    body.innerHTML = emptyMsg('✏️', 'Click paragraphs from the left or right<br>to build your combined draft here');
+    cnt.textContent = '';
+    syncControls();
+    return;
+  }
+
+  cnt.textContent = draft.length + ' block' + (draft.length !== 1 ? 's' : '');
+
+  body.innerHTML = draft.map(function(it, i) {
+    var cls   = it.source === 'left' ? 'dc-l' : it.source === 'right' ? 'dc-r' : 'dc-m';
+    var badge = it.source === 'left'
+      ? '<span class="badge b-l">Original</span>'
+      : it.source === 'right'
+      ? '<span class="badge b-r">Second</span>'
+      : '<span class="badge b-m">Manual</span>';
+
+    var canUp   = i > 0;
+    var canDown = i < draft.length - 1;
+
+    return '<div class="dc ' + cls + '" id="dc-' + it.id + '">' +
+      '<div class="dc-top">' +
+        badge +
+        '<div class="dact">' +
+          '<button class="dab" onclick="mvDraft(\'' + it.id + '\',-1)"' + (canUp   ? '' : ' disabled') + ' title="Move up">↑</button>' +
+          '<button class="dab" onclick="mvDraft(\'' + it.id + '\',1)"'  + (canDown ? '' : ' disabled') + ' title="Move down">↓</button>' +
+          '<button class="dab" onclick="dupDraft(\'' + it.id + '\')" title="Duplicate">⧉</button>' +
+          '<button class="dab" id="edbtn-' + it.id + '" onclick="editDraft(\'' + it.id + '\')" title="Edit">✎</button>' +
+          '<button class="dab del" onclick="rmDraft(\'' + it.id + '\')" title="Remove">✕</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="dc-body" id="dcb-' + it.id + '">' + it.html + '</div>' +
+    '</div>';
+  }).join('');
+
+  syncControls();
+}
+
+function emptyMsg(icon, text) {
+  return '<div class="empty"><div class="ico">' + icon + '</div><p>' + text + '</p></div>';
+}
+
+function setFilename(side, name) {
+  qs(side === 'left' ? '#fn-l' : '#fn-r').textContent = name || 'No file loaded';
+}
+
+function syncControls() {
+  qs('#btn-undo').disabled = history.length === 0;
+  qs('#btn-exp').disabled  = draft.length === 0;
+}
+
+/* ════════════════════════════════════
+   DRAFT ACTIONS
+   ════════════════════════════════════ */
+function usedSrcIds() {
+  return new Set(draft.filter(function(d) { return d.srcId; }).map(function(d) { return d.srcId; }));
+}
+
+function addBlock(blockId, side) {
+  var doc = side === 'left' ? leftDoc : rightDoc;
+  if (!doc) return;
+  var b = doc.blocks.find(function(x) { return x.id === blockId; });
+  if (!b) return;
+
+  snap();
+  draft.push({ id: gid(), html: b.html, text: b.text, source: side, srcId: b.id });
+  renderDraft();
+  renderSrc(side);
+  save();
+
+  // Scroll draft to the new block
+  var cb = qs('#cb-c');
+  cb.scrollTop = cb.scrollHeight;
+  status('Block added to draft');
+}
+
+function addManual() {
+  snap();
+  var id = gid();
+  draft.push({
+    id: id,
+    html: '<p>Type your text here&hellip;</p>',
+    text: 'Type your text here…',
+    source: 'manual',
+    srcId: null
+  });
+  renderDraft();
+  save();
+
+  // Scroll to the new block and auto-enter edit mode
+  var cb = qs('#cb-c');
+  cb.scrollTop = cb.scrollHeight;
+  setTimeout(function() { enterEdit(id); }, 50);
+}
+
+function mvDraft(id, dir) {
+  var i = draft.findIndex(function(d) { return d.id === id; });
+  if (i < 0) return;
+  var ni = i + dir;
+  if (ni < 0 || ni >= draft.length) return;
+  snap();
+  var item = draft.splice(i, 1)[0];
+  draft.splice(ni, 0, item);
+  renderDraft();
+  save();
+}
+
+function dupDraft(id) {
+  var i = draft.findIndex(function(d) { return d.id === id; });
+  if (i < 0) return;
+  snap();
+  var copy = Object.assign({}, draft[i], { id: gid() });
+  draft.splice(i + 1, 0, copy);
+  renderDraft();
+  save();
+  status('Block duplicated');
+}
+
+function editDraft(id) {
+  var el = qs('#dcb-' + id);
+  if (!el) return;
+  if (el.contentEditable === 'true') {
+    finEdit(id);
+  } else {
+    enterEdit(id);
+  }
+}
+
+function enterEdit(id) {
+  var el  = qs('#dcb-'   + id);
+  var btn = qs('#edbtn-' + id);
+  if (!el) return;
+
+  el.contentEditable = 'true';
+  el.focus();
+
+  // Move cursor to end
+  var range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  var sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+
+  if (btn) btn.textContent = '✓';
+
+  // Finish on Escape
+  el.addEventListener('keydown', function onKey(e) {
+    if (e.key === 'Escape') { e.preventDefault(); finEdit(id); el.removeEventListener('keydown', onKey); }
+  });
+
+  // Finish on blur (with small delay to allow button click)
+  el.addEventListener('blur', function onBlur() {
+    setTimeout(function() {
+      if (el.contentEditable === 'true') finEdit(id);
+    }, 150);
+    el.removeEventListener('blur', onBlur);
+  });
+}
+
+function finEdit(id) {
+  var el  = qs('#dcb-'   + id);
+  var btn = qs('#edbtn-' + id);
+  if (!el || el.contentEditable !== 'true') return;
+
+  el.contentEditable = 'false';
+
+  var i = draft.findIndex(function(d) { return d.id === id; });
+  if (i >= 0) {
+    draft[i].html = el.innerHTML;
+    draft[i].text = el.textContent.trim();
+  }
+
+  if (btn) btn.textContent = '✎';
+  save();
+}
+
+function rmDraft(id) {
+  var i = draft.findIndex(function(d) { return d.id === id; });
+  if (i < 0) return;
+  snap();
+  var removed = draft.splice(i, 1)[0];
+  renderDraft();
+  if (removed.source === 'left')  renderSrc('left');
+  if (removed.source === 'right') renderSrc('right');
+  save();
+}
+
+function clearDraft() {
+  if (!draft.length) return;
+  if (!confirm('Clear the entire draft? (You can undo this.)')) return;
+  snap();
+  draft = [];
+  renderDraft();
+  renderSrc('left');
+  renderSrc('right');
+  save();
+  status('Draft cleared');
+}
+
+function undoDraft() {
+  if (!history.length) return;
+  draft = history.pop();
+  renderDraft();
+  renderSrc('left');
+  renderSrc('right');
+  syncControls();
+  save();
+  status('Undo applied');
+}
+
+/* ════════════════════════════════════
+   HISTORY
+   ════════════════════════════════════ */
+function snap() {
+  history.push(JSON.parse(JSON.stringify(draft)));
+  if (history.length > 50) history.shift();
+  syncControls();
+}
+
+/* ════════════════════════════════════
+   STORAGE (autosave)
+   ════════════════════════════════════ */
+function save() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({
+      leftDoc:  leftDoc,
+      rightDoc: rightDoc,
+      draft:    draft,
+      history:  history.slice(-20),
+      ts:       Date.now()
+    }));
+  } catch (e) { /* quota exceeded – silently skip */ }
+}
+
+function loadState() {
+  try {
+    var raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return;
+    var d = JSON.parse(raw);
+    if (d.leftDoc)  leftDoc  = d.leftDoc;
+    if (d.rightDoc) rightDoc = d.rightDoc;
+    if (d.draft)    draft    = d.draft;
+    if (d.history)  history  = d.history;
+  } catch (e) { /* corrupt data – start fresh */ }
+}
+
+function confirmReset() {
+  if (!confirm('Reset the entire session?\n\nThis will clear both uploaded documents, the draft, and all saved browser data. This cannot be undone.')) return;
+  leftDoc  = null;
+  rightDoc = null;
+  draft    = [];
+  history  = [];
+  try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  renderAll();
+  status('Session reset — ready for a new project');
+}
+
+/* ════════════════════════════════════
+   EXPORT TO .DOCX
+   ════════════════════════════════════ */
+async function exportDocx() {
+  if (!draft.length) return;
+
+  if (!window.docx) {
+    status('Error: docx library not available. Check your internet connection.');
+    return;
+  }
+
+  status('Generating combined-draft.docx…');
+
+  try {
+    var D = window.docx;
+    var Document    = D.Document;
+    var Packer      = D.Packer;
+    var Paragraph   = D.Paragraph;
+    var TextRun     = D.TextRun;
+    var ShadingType = D.ShadingType;
+
+    var paragraphs = draft.map(function(it) {
+      // Determine fill color by source
+      var fill = it.source === 'left'   ? 'DBEAFE'   // soft blue
+               : it.source === 'right'  ? 'EDE9FE'   // soft purple
+               :                          'F1F5F9';   // neutral slate
+
+      // Strip HTML tags to get plain text
+      var tmp = document.createElement('div');
+      tmp.innerHTML = it.html;
+      var text = (tmp.textContent || tmp.innerText || it.text || '').trim();
+
+      return new Paragraph({
+        children: [new TextRun({ text: text })],
+        shading: {
+          type:  ShadingType ? ShadingType.CLEAR : 'clear',
+          color: 'auto',
+          fill:  fill
+        }
+      });
+    });
+
+    var doc = new Document({
+      sections: [{ properties: {}, children: paragraphs }]
+    });
+
+    var blob = await Packer.toBlob(doc);
+    var url  = URL.createObjectURL(blob);
+    var a    = document.createElement('a');
+    a.href     = url;
+    a.download = 'combined-draft.docx';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    status('Exported combined-draft.docx ✓');
+  } catch (err) {
+    status('Export failed: ' + err.message);
+    console.error('Export error:', err);
+  }
+}
+
+/* ════════════════════════════════════
+   UTILITIES
+   ════════════════════════════════════ */
+var _idN = 0;
+function gid() { return 'i' + Date.now() + (_idN++); }
+
+function qs(sel) { return document.querySelector(sel); }
+
+var _stTimer;
+function status(msg) {
+  var el = qs('#statusmsg');
+  if (el) el.textContent = msg;
+  clearTimeout(_stTimer);
+  _stTimer = setTimeout(function() { if (el) el.textContent = ''; }, 6000);
+}
+</script>
+</body>
+</html>
